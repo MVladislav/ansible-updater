@@ -1,0 +1,31 @@
+---
+- name: Verify unattended upgrade configuration
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Stat unattended upgrade configuration files
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /etc/apt/apt.conf.d/20auto-upgrades
+        - /etc/apt/apt.conf.d/50unattended-upgrades
+      register: updater_apt_configs
+
+    - name: Assert unattended upgrade configuration files exist
+      ansible.builtin.assert:
+        that:
+          - updater_apt_configs.results | map(attribute='stat.exists') | min
+        fail_msg: The updater role did not create both unattended upgrade configuration files.
+
+    - name: Read periodic upgrade configuration
+      ansible.builtin.slurp:
+        src: /etc/apt/apt.conf.d/20auto-upgrades
+      register: updater_auto_upgrades_raw
+
+    - name: Assert periodic unattended upgrades are enabled
+      ansible.builtin.assert:
+        that:
+          - >
+            'APT::Periodic::Unattended-Upgrade "1";' in
+            (updater_auto_upgrades_raw.content | b64decode)
+        fail_msg: Periodic unattended upgrades are not enabled in 20auto-upgrades.
